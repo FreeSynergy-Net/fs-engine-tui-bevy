@@ -75,12 +75,11 @@ pub(crate) fn present(
         }
     }
     host.target = host.engine.latest().or(host.target);
-    if let Some(buffer) = host.target.and_then(|target| host.engine.buffer(target)) {
-        if context
+    if let Some(buffer) = host.target.and_then(|target| host.engine.buffer(target))
+        && context
             .draw(|frame| frame.buffer_mut().merge(&buffer))
             .is_err()
-        {
-            exit.write(AppExit::error());
-        }
+    {
+        exit.write(AppExit::error());
     }
 }

@@ -102,7 +102,7 @@ fn nothing_reaches_the_host_before_the_engine_has_drawn() {
     let (mut app, seen) = app(false);
     app.world_mut().write_message(key('a'));
     app.update();
-    assert!(seen.lock().expect("a lock").inputs.is_empty());
+    assert_eq!(seen.lock().expect("a lock").inputs.len(), 0);
 }
 
 #[test]
