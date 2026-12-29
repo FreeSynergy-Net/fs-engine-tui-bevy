@@ -1,0 +1,7 @@
+# CI patch by sha (NEVER on a landing head): the neighbour crates by the pushed full sha of their owners, until they are indexed.
+
+[patch.freesynergy]
+fs-engine-tui = { git = "https://github.com/FreeSynergy-Net/fs-engine-tui", rev = "88da972e70e92249ca525eca2fd6aedf3db549b7" }
+fs-core-engine = { git = "https://github.com/FreeSynergy-Net/fs-core-engine", rev = "0936a5a96b53911132d4d7f4ccf7cbca8198bc0b" }
+fs-core-engine-theme = { git = "https://github.com/FreeSynergy-Net/fs-core-engine", rev = "0936a5a96b53911132d4d7f4ccf7cbca8198bc0b" }
+fs-core-characters = { git = "https://github.com/FreeSynergy-Net/fs-core-registry", rev = "69df15aa34f0646708f2abb73dcd96a9bea6240e" }

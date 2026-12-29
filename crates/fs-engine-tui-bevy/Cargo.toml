@@ -1,0 +1,21 @@
+[package]
+name = "fs-engine-tui-bevy"
+description = "FreeSynergy: the terminal engine (ratatui over crossterm) as a Bevy plugin: the compositor of a Bevy app shows its windows in the terminal through bevy_ratatui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = ["freesynergy"]
+keywords = ["terminal", "bevy", "ratatui", "engine"]
+categories = ["command-line-interface", "gui"]
+
+[dependencies]
+# The terminal engine, unchanged: this crate only hosts it inside a Bevy app.
+fs-engine-tui = { version = "0.0.1", registry = "freesynergy" }
+fs-core-engine = { version = "0.1.0", registry = "freesynergy" }
+# The Bevy integration of ratatui (foreign crate, unchanged); no default features: no window, no renderer, only the app and the ECS.
+bevy_ratatui = { version = "0.14.0", default-features = false, features = ["crossterm"] }
+bevy = { version = "0.20", default-features = false }
+ratatui = "0.30.1"
