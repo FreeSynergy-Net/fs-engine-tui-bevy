@@ -5,18 +5,20 @@
 
 use std::sync::{Arc, Mutex};
 
-use bevy::prelude::{App, Update};
+use bevy::prelude::{App, AppExit, Update};
 use bevy_ratatui::crossterm::event::KeyEventKind;
 use bevy_ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use bevy_ratatui::event::{KeyMessage, MouseMessage, ResizeMessage};
-use fs_core_engine::{DrawTarget, Gesture, Presenting, RawInput, SceneRefusal, WindowHost};
+use fs_core_engine::{
+    DrawTarget, Gesture, Presenting, RawInput, SceneCode, SceneRefusal, WindowHost, refuse,
+};
 use fs_engine_tui::{ColourDepth, Palette, TuiEngine};
 use ratatui::layout::Size;
 
 use crate::TuiHost;
-use crate::systems::feed_input;
+use crate::systems::{EXIT_HOST_OPEN, feed_input, open_host};
 
 /// What the fake host was given.
 #[derive(Default)]
@@ -117,4 +119,30 @@ fn many_resizes_leave_one_extent_in_cells_with_the_latest_size() {
     let taken = host.resizes.take().expect("one size");
     assert_eq!((taken.extent.width(), taken.extent.height()), (139, 30));
     assert!(host.resizes.take().is_none(), "one layout, not a hundred");
+}
+
+/// A host that cannot open its windows.
+struct Refusing;
+
+impl WindowHost for Refusing {
+    fn open(&mut self) -> Result<(), SceneRefusal> {
+        Err(refuse(SceneCode::NameBad))
+    }
+
+    fn redraw(&mut self) -> Result<Presenting, SceneRefusal> {
+        Ok(Presenting::Keep)
+    }
+
+    fn input(&mut self, _target: DrawTarget, _raw: RawInput) -> bool {
+        false
+    }
+}
+
+#[test]
+fn a_host_that_cannot_open_ends_the_app_with_its_own_exit_code() {
+    let mut app = App::new();
+    app.insert_non_send(TuiHost::new(engine(), Refusing))
+        .add_systems(Update, open_host);
+    app.update();
+    assert_eq!(app.should_exit(), Some(AppExit::from_code(EXIT_HOST_OPEN)));
 }
