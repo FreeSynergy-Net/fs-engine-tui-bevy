@@ -22,7 +22,7 @@ ratatui = "0.30.1"
 
 [features]
 # A Bevy WINDOW instead of the terminal (the window backend of bevy_ratatui, with Bevy's window and renderer): only the example people_bevy_window uses it.
-windowed = ["bevy_ratatui/windowed"]
+windowed = ["bevy_ratatui/windowed", "bevy/png"]
 
 [[example]]
 name = "people_bevy_window"

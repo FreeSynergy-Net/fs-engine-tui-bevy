@@ -11,10 +11,16 @@ use std::sync::{Arc, Mutex};
 
 use bevy::app::AppExit;
 use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::prelude::{App, DefaultPlugins, MessageReader, MessageWriter, Res, Resource, Update};
-use bevy_ratatui::WindowedPlugins;
+use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseWheel};
+use bevy::prelude::{
+    App, Commands, DefaultPlugins, Local, MessageReader, MessageWriter, PreUpdate, Query, Res,
+    Resource, Single, Update, Window, With,
+};
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::window::PrimaryWindow;
+use bevy_ratatui::{WindowedContext, WindowedPlugins};
 use fs_core_engine::{
-    ConnectionAudience, DisplayText, DrawTarget, EngineDraw, Gesture, KeyName, Presenting,
+    ConnectionAudience, DisplayText, DrawTarget, EngineDraw, Gesture, KeyName, Point, Presenting,
     SceneRefusal, TokenSet, WindowHost,
 };
 use fs_engine_tui::{ColourDepth, Palette, TuiEngine};
@@ -38,17 +44,20 @@ const THEME: [(&str, &str); 15] = [
 ];
 
 type Queue = Arc<Mutex<Vec<Gesture>>>;
+/// The grid of the window in cells (columns, rows): the window backend fits it to the window, the host follows it.
+type Grid = Arc<Mutex<(u32, u32)>>;
 
 #[derive(Resource, Clone)]
-struct Keys(Queue);
+struct Keys(Queue, Grid);
 
-struct Window {
+struct PeopleWindow {
     engine: Arc<TuiEngine>,
     people: scene::People,
     queue: Queue,
+    grid: Grid,
 }
 
-impl WindowHost for Window {
+impl WindowHost for PeopleWindow {
     fn open(&mut self) -> Result<(), SceneRefusal> {
         Ok(())
     }
@@ -65,6 +74,9 @@ impl WindowHost for Window {
             .unwrap_or_default();
         for gesture in &gestures {
             self.people.apply(gesture, scene::People::row_at);
+        }
+        if let Ok(grid) = self.grid.lock() {
+            (self.people.columns, self.people.rows) = *grid;
         }
         let scene = self.people.scene();
         let checked = scene.check_for(ConnectionAudience::Compositor)?;
@@ -104,6 +116,64 @@ fn keys(
     }
 }
 
+/// Reads the grid the window backend fitted to the window.
+fn grid_size(context: Res<WindowedContext>, keys: Res<Keys>) {
+    if let (Ok(size), Ok(mut grid)) = (context.size(), keys.1.lock()) {
+        *grid = (u32::from(size.width), u32::from(size.height));
+    }
+}
+
+/// A press selects a row and the wheel scrolls: the pixel of the cursor is mapped to a cell by the size of the window and the grid.
+fn mouse(
+    mut buttons: MessageReader<MouseButtonInput>,
+    mut wheel: MessageReader<MouseWheel>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    keys: Res<Keys>,
+) {
+    let Ok(grid) = keys.1.lock().map(|g| *g) else {
+        return;
+    };
+    let mut push = |gesture: Gesture| {
+        if let Ok(mut q) = keys.0.lock() {
+            q.push(gesture);
+        }
+    };
+    for event in buttons.read() {
+        if event.button == MouseButton::Left && event.state.is_pressed() {
+            if let Some(at) = window.cursor_position() {
+                let cell = |value: f32, size: f32, cells: u32| (value / size * cells as f32) as i32;
+                let (x, y) = (
+                    cell(at.x, window.width(), grid.0),
+                    cell(at.y, window.height(), grid.1),
+                );
+                push(Gesture::Press(Point { x, y }));
+            }
+        }
+    }
+    for event in wheel.read() {
+        push(Gesture::Scroll {
+            horizontal: 0,
+            vertical: -(event.y.signum() as i32),
+        });
+    }
+}
+
+/// With the variable PEOPLE_SHOT=<file.png> the window takes its own picture after a while and ends (the render target, no screen grab).
+fn shot(mut commands: Commands, mut frame: Local<u32>, mut exit: MessageWriter<AppExit>) {
+    let Ok(path) = std::env::var("PEOPLE_SHOT") else {
+        return;
+    };
+    *frame += 1;
+    if *frame == 90 {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+    if *frame == 200 {
+        exit.write(AppExit::Success);
+    }
+}
+
 fn main() {
     let tokens = TokenSet::from_pairs(THEME).expect("the theme");
     let palette =
@@ -114,10 +184,12 @@ fn main() {
     let mut people = scene::People::new();
     people.columns = 80;
     people.rows = 24;
-    let window = Window {
+    let grid: Grid = Arc::new(Mutex::new((80, 24)));
+    let window = PeopleWindow {
         engine: Arc::clone(&engine),
         people,
         queue: Arc::clone(&queue),
+        grid: Arc::clone(&grid),
     };
     let mut app = App::new();
     app.add_plugins((DefaultPlugins, WindowedPlugins))
@@ -125,8 +197,9 @@ fn main() {
         .add_message::<bevy_ratatui::event::KeyMessage>()
         .add_message::<bevy_ratatui::event::MouseMessage>()
         .add_message::<bevy_ratatui::event::ResizeMessage>()
-        .insert_resource(Keys(queue))
-        .add_systems(Update, keys);
+        .insert_resource(Keys(queue, grid))
+        .add_systems(PreUpdate, grid_size)
+        .add_systems(Update, (keys, mouse, shot));
     fs_engine_tui_bevy::install(&mut app, engine, window);
     app.run();
 }
