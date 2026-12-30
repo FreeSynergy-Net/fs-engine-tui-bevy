@@ -10,10 +10,17 @@ use fs_engine_tui::{key_input, mouse_input};
 
 use crate::TuiHost;
 
+/// Exit code when the host could not open its windows.
+pub const EXIT_HOST_OPEN: u8 = 2;
+/// Exit code when the host refused a redraw.
+pub const EXIT_HOST_REDRAW: u8 = 3;
+/// Exit code when the terminal could not show the frame.
+pub const EXIT_TERMINAL_DRAW: u8 = 4;
+
 /// Opens the host once (it draws each window once, so its target is known to the engine).
 pub(crate) fn open_host(mut host: NonSendMut<TuiHost>, mut exit: MessageWriter<AppExit>) {
     if host.host.open().is_err() {
-        exit.write(AppExit::error());
+        exit.write(AppExit::from_code(EXIT_HOST_OPEN));
     }
 }
 
@@ -70,7 +77,7 @@ pub(crate) fn present(
             return;
         }
         Err(_) => {
-            exit.write(AppExit::error());
+            exit.write(AppExit::from_code(EXIT_HOST_REDRAW));
             return;
         }
     }
@@ -80,6 +87,6 @@ pub(crate) fn present(
             .draw(|frame| frame.buffer_mut().merge(&buffer))
             .is_err()
     {
-        exit.write(AppExit::error());
+        exit.write(AppExit::from_code(EXIT_TERMINAL_DRAW));
     }
 }
