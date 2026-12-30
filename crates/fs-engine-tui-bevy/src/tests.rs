@@ -18,7 +18,7 @@ use fs_engine_tui::{ColourDepth, Palette, TuiEngine};
 use ratatui::layout::Size;
 
 use crate::TuiHost;
-use crate::systems::{EXIT_HOST_OPEN, feed_input, open_host};
+use crate::systems::{EXIT_HOST_OPEN, EXIT_HOST_REDRAW, feed_input, open_host, redraw_host};
 
 /// What the fake host was given.
 #[derive(Default)]
@@ -122,15 +122,21 @@ fn many_resizes_leave_one_extent_in_cells_with_the_latest_size() {
 }
 
 /// A host that cannot open its windows.
-struct Refusing;
+struct Refusing {
+    open: bool,
+}
 
 impl WindowHost for Refusing {
     fn open(&mut self) -> Result<(), SceneRefusal> {
-        Err(refuse(SceneCode::NameBad))
+        if self.open {
+            Err(refuse(SceneCode::NameBad))
+        } else {
+            Ok(())
+        }
     }
 
     fn redraw(&mut self) -> Result<Presenting, SceneRefusal> {
-        Ok(Presenting::Keep)
+        Err(refuse(SceneCode::NameBad))
     }
 
     fn input(&mut self, _target: DrawTarget, _raw: RawInput) -> bool {
@@ -141,8 +147,24 @@ impl WindowHost for Refusing {
 #[test]
 fn a_host_that_cannot_open_ends_the_app_with_its_own_exit_code() {
     let mut app = App::new();
-    app.insert_non_send(TuiHost::new(engine(), Refusing))
+    app.insert_non_send(TuiHost::new(engine(), Refusing { open: true }))
         .add_systems(Update, open_host);
     app.update();
     assert_eq!(app.should_exit(), Some(AppExit::from_code(EXIT_HOST_OPEN)));
+}
+
+#[test]
+fn a_host_that_refuses_a_redraw_ends_the_app_with_its_own_exit_code() {
+    let mut host = TuiHost::new(engine(), Refusing { open: false });
+    assert_eq!(
+        redraw_host(&mut host),
+        Some(AppExit::from_code(EXIT_HOST_REDRAW))
+    );
+}
+
+#[test]
+fn a_host_that_keeps_its_windows_does_not_end_the_app() {
+    let (mut app, _seen) = app(true);
+    let mut host = app.world_mut().non_send_mut::<TuiHost>();
+    assert_eq!(redraw_host(&mut host), None);
 }

@@ -60,6 +60,18 @@ pub(crate) fn feed_input(
     }
 }
 
+/// Hands the latest size to the host once and asks it to redraw; the exit the host ends the app with (closed: success, refused: its own code), if any.
+pub(crate) fn redraw_host(host: &mut TuiHost) -> Option<AppExit> {
+    if let (Some(target), Some(taken)) = (host.target, host.resizes.take()) {
+        host.host.resized(target, taken.extent);
+    }
+    match host.host.redraw() {
+        Ok(Presenting::Keep) => None,
+        Ok(Presenting::Close) => Some(AppExit::Success),
+        Err(_) => Some(AppExit::from_code(EXIT_HOST_REDRAW)),
+    }
+}
+
 /// Hands the latest size to the host once, asks it to redraw, shows the buffer of the engine, and ends the app when the host closes.
 pub(crate) fn present(
     mut host: NonSendMut<TuiHost>,
@@ -67,19 +79,9 @@ pub(crate) fn present(
     mut exit: MessageWriter<AppExit>,
 ) {
     let host = &mut *host;
-    if let (Some(target), Some(taken)) = (host.target, host.resizes.take()) {
-        host.host.resized(target, taken.extent);
-    }
-    match host.host.redraw() {
-        Ok(Presenting::Keep) => {}
-        Ok(Presenting::Close) => {
-            exit.write(AppExit::Success);
-            return;
-        }
-        Err(_) => {
-            exit.write(AppExit::from_code(EXIT_HOST_REDRAW));
-            return;
-        }
+    if let Some(done) = redraw_host(host) {
+        exit.write(done);
+        return;
     }
     host.target = host.engine.latest().or(host.target);
     if let Some(buffer) = host.target.and_then(|target| host.engine.buffer(target))
